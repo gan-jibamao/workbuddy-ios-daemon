@@ -25,14 +25,15 @@ env:
   # 历史：11-12 1c007bb → 11-15 89cdfe7（69）→ 11-16 06a401e（19）→ 11-18 733942a（64）。
   # 本地长期补丁：0013 = 面板自动刷新间隔热生效（上游至今没修：该字段只在
   # panel.New 拷一次，保存成功但 overview 永远回旧值，前端永远 5 秒）。
-  # 2026-11-27：e39c252 → 7e9f53b。9 提交 / 18 文件（前端 app.js +23、index.html +16）。要点：
-  #   · prompt 可选把 system 挪到消息末尾，救回被每轮变 system 打碎的前缀缓存（#293）
-  #   · 积分到期分布每行可展开看每段金额（#294）；模型规则页账号列显示积分余额（#291）
-  #   · 截断上游回执按 rune 边界，不再劈开汉字（server/pool/scheduler 三处）
-  #   · 8 MiB 请求体 413 错误码改 payload_too_large；embeddings 单条上限进 README（#290）
-  #   · 数出「缺 calls 包裹的 invoke 块」发生率；zero-tool-calls 收尾日志带 tok/think
-  # 12 个补丁在 7e9f53b 上实测 12/12 干净落地（无 .rej）。
-  UPSTREAM_REF: 7e9f53b4ec4a42899d5cfc01bd8bd7b09fa1565c
+  # 2026-11-30：7e9f53b → b8c466d。14 提交 / 61 文件。要点：
+  #   · 入站 IP 黑名单（security.ip_blacklist，#244）；模型限流映射页 + 请求路径限流（#300）
+  #   · 标出「不可续期」的号 + access token 倒计时；保活临期窗口 168h → 720h（#296）
+  #   · 「AT 仍有效」不再无视已确认的 401，手动保活覆盖禁用号（#296）
+  #   · 视频提交缺省改异步；入站不是 JSON 就自己拒绝，别让上游 11101 当回执（#295）
+  #   · **回滚** system 后置（system_tail 实测净负，缓存收益不复现）；截断按 rune 边界
+  # 补丁 0003 的匿名锚点被本次重构顶掉（main.go 启动段插入了 modelLimits.Start），
+  # 已把插入点重挂到 `defer stop()` 之后，12 个补丁在 b8c466d 上 12/12 干净落地。
+  UPSTREAM_REF: b8c466db49578ccb98030212aac96d27cb9ed52d
 
 jobs:
   build:
