@@ -2503,3 +2503,25 @@ html.ios-m body table.as-cards.dense td[data-role='title'] {
     border-top: 1px solid var(--line-soft) !important;
   }
 }
+
+/* ── 模型 / 限流页的「操作」格被挤成 1px ───────────────────────
+   这两张表的操作格是 <td class="c-acts">，没有 data-role="acts"，
+   上面按 [data-role='acts'] 写的规则匹配不到；inline 流里它只剩 1px，
+   「设限」按钮整颗看不见（44 行全中）。
+   这里按 class 补一条：整行铺开、按钮不收缩。 */
+@media (max-width: 760px) {
+  html.ios-m body #view-modellimits table.as-cards td.c-acts,
+  html.ios-m body #view-models table.as-cards td.c-acts {
+    display: flex !important;
+    width: auto !important;
+    justify-content: flex-end;
+    gap: 6px;
+    margin: 6px 0 0 !important;
+    padding-top: 6px !important;
+    border-top: 1px solid var(--line-soft) !important;
+  }
+  html.ios-m body #view-modellimits table.as-cards td.c-acts button,
+  html.ios-m body #view-models table.as-cards td.c-acts button {
+    flex: none;
+  }
+}
