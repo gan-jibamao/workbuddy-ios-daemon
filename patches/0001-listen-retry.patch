@@ -1,20 +1,21 @@
+diff --git a/cmd/server/main.go b/cmd/server/main.go
+index 541832a..75039be 100644
 --- a/cmd/server/main.go
 +++ b/cmd/server/main.go
-@@ -664,7 +664,7 @@
- 		log.Printf("WARN: %s", warn)
+@@ -734,7 +734,8 @@ func main() {
+ 		IdleTimeout: 120 * time.Second,
  	}
- 	log.Print(listenBanner(cfg.Listen, loadedFrom, cfg.APIKey))
--	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-+	if err := listenWithRetry(ctx, srv); err != nil && err != http.ErrServerClosed {
- 		p.Flush() // 监听失败时信号路径不会跑：这里同样兜底落盘再退
- 		log.Fatalf("http: %v", err)
- 	}
-@@ -672,6 +672,37 @@
- 		<-shutdownDone
- 	}
+ 	// 先显式监听再启动桌面入口，保证托盘/自动打开控制台时端口已经可用。
+-	ln, err := net.Listen("tcp", cfg.Listen)
++	// 监听失败时的退避重试见 listenWithRetry（本仓库补丁 0001）。
++	ln, err := listenWithRetry(ctx, cfg.Listen)
+ 	if err != nil {
+ 		p.Flush()
+ 		log.Fatalf("http listen: %v", err)
+@@ -773,6 +774,37 @@ func main() {
  	log.Printf("bye")
-+}
-+
+ }
+ 
 +// listenWithRetry 监听失败时退避重试，而不是让进程退出。
 +//
 +// 为什么：端口被另一个实例占住（同机再起一份 wb2api、或旧版 App 内嵌服务）时，
@@ -24,26 +25,28 @@
 +//
 +// 只有地址被占用（EADDRINUSE）才退避重试，其它错误照旧上抛——配置错、权限错
 +// 重试一万次也不会好，必须让上层 log.Fatal 把原因打出来。
-+func listenWithRetry(ctx context.Context, srv *http.Server) error {
++func listenWithRetry(ctx context.Context, addr string) (net.Listener, error) {
 +	backoff := time.Second
 +	for {
-+		err := srv.ListenAndServe()
-+		if err == nil || errors.Is(err, http.ErrServerClosed) {
-+			return err
++		ln, err := net.Listen("tcp", addr)
++		if err == nil {
++			return ln, nil
 +		}
 +		if !errors.Is(err, syscall.EADDRINUSE) {
-+			return err
++			return nil, err
 +		}
-+		log.Printf("端口 %s 被占用，%s 后重试（进程保持存活，不退出）", srv.Addr, backoff)
++		log.Printf("端口 %s 被占用，%s 后重试（进程保持存活，不退出）", addr, backoff)
 +		select {
 +		case <-ctx.Done():
-+			return http.ErrServerClosed
++			return nil, http.ErrServerClosed
 +		case <-time.After(backoff):
 +		}
 +		if backoff < 15*time.Second {
 +			backoff *= 2
 +		}
 +	}
- }
- 
++}
++
  // warmModelRates 启动预热各域模型积分倍率表（供积分保底的目录兜底判定）。
+ //
+ // 为什么需要：倍率表只在 FetchModels（CN）/ FetchGlobalModelInfos（global）成功时
