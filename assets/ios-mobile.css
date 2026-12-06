@@ -2525,3 +2525,58 @@ html.ios-m body table.as-cards.dense td[data-role='title'] {
     flex: none;
   }
 }
+
+/* ── 运行日志页（三页合并后）的筛选条 ─────────────────────────
+   上游把「请求记录」并进运行日志页，筛选条沿用 .events-filter-bar 的 flex
+   单行结构：搜索框 + 4 个分组 + 时间范围 + 两个按钮排成 990px 宽，
+   393px 上直接顶出屏幕（实测 12 处越界，最右到 x967）。
+   套用事件页同款两列网格：搜索整行、分组各占一格、按钮各占一格。 */
+@media (max-width: 760px) {
+  html.ios-m body #view-logs .events-filter-bar {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    grid-auto-rows: auto !important;
+    align-items: stretch !important;
+    gap: 6px 8px !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar > .ev-search,
+  html.ios-m body #view-logs .events-filter-bar > input {
+    grid-column: 1 / -1;
+    width: 100% !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar .events-filter-group {
+    display: block !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar .events-filter-group > label {
+    display: block;
+    margin: 0 0 2px;
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+  html.ios-m body #view-logs .events-filter-bar .events-filter-group > select {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar > button {
+    width: 100% !important;
+    height: 34px !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar > .trange {
+    display: flex !important;
+    align-items: center;
+    width: 100% !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar > .trange select {
+    width: 100% !important;
+  }
+  html.ios-m body #view-logs .events-filter-bar > .grow {
+    display: none !important;
+  }
+}
