@@ -1,6 +1,9 @@
+diff --git a/cmd/server/iosmem_darwin.go b/cmd/server/iosmem_darwin.go
+new file mode 100644
+index 0000000..a307945
 --- /dev/null
 +++ b/cmd/server/iosmem_darwin.go
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,135 @@
 +//go:build darwin
 +
 +package main
@@ -54,6 +57,10 @@
 +	if errno != 0 {
 +		return fmt.Sprintf("抬高失败 ret=%d errno=%d(%v) 目标=%dMB", ret, int(errno), errno, jetsamLimitBytes>>20)
 +	}
++	// 只抬上限不够：job 落在 user/501 域时 plist 的 JetsamProperties 不生效，
++	// 优先级仍是默认的 40 档（launchd print 实测）。系统内存紧张时内核按档位挑人，
++	// 抬过上限也会被挑走——2026-12-17 22:02 就是这么被杀的。这里把档位一并抬到 180。
++	log.Printf("[jetsam] %s", raiseJetsamPriority(pid))
 +	return fmt.Sprintf("已抬到 %dMB ret=%d", jetsamLimitBytes>>20, ret)
 +}
 +
@@ -132,6 +139,9 @@
 +		}
 +	}
 +}
+diff --git a/cmd/server/iosmem_other.go b/cmd/server/iosmem_other.go
+new file mode 100644
+index 0000000..e4be910
 --- /dev/null
 +++ b/cmd/server/iosmem_other.go
 @@ -0,0 +1,12 @@
@@ -147,9 +157,77 @@
 +func maxRSSMB() int { return -1 }
 +
 +func logJetsamEvidence() {}
+diff --git a/cmd/server/iosmem_prio_darwin.go b/cmd/server/iosmem_prio_darwin.go
+new file mode 100644
+index 0000000..ee71b61
+--- /dev/null
++++ b/cmd/server/iosmem_prio_darwin.go
+@@ -0,0 +1,49 @@
++//go:build darwin
++
++package main
++
++import (
++	"fmt"
++	"syscall"
++	"unsafe"
++)
++
++// memorystatus_control 的命令号（XNU bsd/sys/kern_memorystatus.h）
++const (
++	cmdSetPriorityProperties = 2  // MEMORYSTATUS_CMD_SET_PRIORITY_PROPERTIES
++	cmdElevatedInactiveBand  = 14 // MEMORYSTATUS_CMD_ELEVATED_INACTIVEJETSAMPRIORITY_ENABLE
++)
++
++// memorystatus_priority_properties_t { int32 priority; uint64 user_data; }
++// C 结构里 priority 后面有 4 字节对齐填充，Go 用同宽的垫片字段对齐。
++type jetsamPriorityProps struct {
++	Priority int32
++	_        int32
++	UserData uint64
++}
++
++// JETSAM_PRIORITY_DEFAULT = 180（kern_memorystatus.h）：数值越大越靠后被杀。
++const jetsamPriorityDefault = 180
++
++// raiseJetsamPriority 把本进程的 jetsam 档位从 launchd 默认的 40 抬到 180，
++// 并把 inactive 档也抬到 ELEVATED_INACTIVE（40），避免后台时被压回低档。
++// 两条都依赖 com.apple.private.memorystatus（签名里已带）。
++func raiseJetsamPriority(pid uintptr) string {
++	props := jetsamPriorityProps{Priority: jetsamPriorityDefault}
++	ret, errno := callMemorystatusBuf(cmdSetPriorityProperties, pid, 0, unsafe.Pointer(&props), unsafe.Sizeof(props))
++	if errno != 0 {
++		return fmt.Sprintf("优先级抬高失败 ret=%d errno=%d(%v)", ret, int(errno), errno)
++	}
++	ret2, errno2 := callMemorystatusBuf(cmdElevatedInactiveBand, pid, 0, nil, 0)
++	if errno2 != 0 {
++		return fmt.Sprintf("优先级已抬到 %d 档 ret=%d；inactive 档失败 ret=%d errno=%d",
++			jetsamPriorityDefault, ret, ret2, int(errno2))
++	}
++	return fmt.Sprintf("优先级已抬到 %d 档 ret=%d；inactive 档 ret=%d", jetsamPriorityDefault, ret, ret2)
++}
++
++// callMemorystatusBuf 是 callMemorystatus 的带缓冲区版本。
++func callMemorystatusBuf(cmd, pid, flags uintptr, buf unsafe.Pointer, size uintptr) (int, syscall.Errno) {
++	r, _, e := syscall.Syscall6(sysMemorystatusControl, cmd, pid, flags, uintptr(buf), size, 0)
++	return int(r), e
++}
+diff --git a/cmd/server/iosmem_prio_other.go b/cmd/server/iosmem_prio_other.go
+new file mode 100644
+index 0000000..688268c
+--- /dev/null
++++ b/cmd/server/iosmem_prio_other.go
+@@ -0,0 +1,5 @@
++//go:build !darwin
++
++package main
++
++func raiseJetsamPriority(pid uintptr) string { return "" }
+diff --git a/cmd/server/main.go b/cmd/server/main.go
+index cc70a5c..e32288a 100644
 --- a/cmd/server/main.go
 +++ b/cmd/server/main.go
-@@ -568,6 +568,9 @@
+@@ -695,6 +695,9 @@ func main() {
  	// 同一个 Label 的 job 不可能在 ThrottleInterval 内起两次；日志里出现 1 秒
  	// 间隔的两次启动，说明跑的是两个不同的 launchd job。这两行把身份问出来。
  	log.Printf("[boot] job label=%q xpc=%q", os.Getenv("LAUNCH_JOBKEY_LABEL"), os.Getenv("XPC_SERVICE_NAME"))
@@ -159,7 +237,7 @@
  	go startAliveLogger(ctx, startedAt)
  	go watchSignals(startedAt)
  	logJobExitReason()
-@@ -785,8 +788,10 @@
+@@ -951,8 +954,10 @@ func startAliveLogger(ctx context.Context, startedAt time.Time) {
  		case <-t.C:
  			var ms runtime.MemStats
  			runtime.ReadMemStats(&ms)
@@ -172,7 +250,7 @@
  		}
  	}
  }
-@@ -848,9 +853,10 @@
+@@ -1014,9 +1019,10 @@ func logJobExitReason() {
  			log.Printf("[launchd] %s print 失败: %v", cand, err)
  			return
  		}
