@@ -1,14 +1,13 @@
 --- a/cmd/server/main.go
 +++ b/cmd/server/main.go
-@@ -14,9 +14,11 @@
- 	"net/http"
- 	_ "net/http/pprof" // WB2API_PPROF 打开时提供 /debug/pprof（默认无监听）
+@@ -18,8 +18,10 @@
  	"os"
 +	"os/exec"
  	"os/signal"
  	"path/filepath"
  	"reflect"
 +	"runtime"
+ 	"slices"
  	"strings"
  	"sync"
  	"syscall"
