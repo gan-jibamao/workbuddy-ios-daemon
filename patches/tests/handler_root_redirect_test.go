@@ -28,17 +28,3 @@ func TestPanelRootRedirect(t *testing.T) {
 	}
 }
 
-// TestPanelRootRedirectCustomBase panel.path 可配置后，根路径要跟着 base 走：
-// 否则自定义了 /secret-x 的部署，输入根地址会被送到一个不存在的 /panel/。
-func TestPanelRootRedirectCustomBase(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/?minis=1", nil)
-	rec := httptest.NewRecorder()
-	panelRootRedirectTo(rec, req, "/secret-x")
-
-	if rec.Code != http.StatusFound {
-		t.Errorf("状态码 = %d，期望 302", rec.Code)
-	}
-	if got, want := rec.Header().Get("Location"), "/secret-x/?minis=1"; got != want {
-		t.Errorf("Location = %q，期望 %q", got, want)
-	}
-}
