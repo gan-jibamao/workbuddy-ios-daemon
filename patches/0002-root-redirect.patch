@@ -1,33 +1,29 @@
 diff --git a/internal/server/handler.go b/internal/server/handler.go
-index 0040e38..6299596 100644
+index 0040e38..4fd1a75 100644
 --- a/internal/server/handler.go
 +++ b/internal/server/handler.go
-@@ -430,6 +430,12 @@ func NewHandler(cfg Config) *Handler {
+@@ -430,6 +430,14 @@ func NewHandler(cfg Config) *Handler {
  		h.panelBase = base
  		// 自定义路径时面板看到的仍是 /panel/*（内部路由与白名单按它写死）。
  		h.mux.Handle(base+"/", panelAt(base, cfg.Panel))
 +		// 根路径直达面板：面板 HTML 里的资源是同目录相对路径（theme.js / app.js），
 +		// 直接把 HTML 挂在 "/" 会让它们解析成 /theme.js 而 404。所以这里 302 到
-+		// 面板目录（panel.path，缺省 /panel/），地址栏输入 http://127.0.0.1:7863 就够了。
-+		h.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-+			panelRootRedirectTo(w, r, base)
-+		})
++		// /panel/，地址栏输入 http://127.0.0.1:7863 就够了。
++		// 只在缺省路径挂：panel.path 改成自定义值（把面板藏起来）时根路径保持 404，
++		// 不替人指路——上游 TestPanelAtCustomPath 就是这么断言的。
++		if base == "/panel" {
++			h.mux.HandleFunc("GET /{$}", panelRootRedirect)
++		}
  	}
  	if cfg.AdminEnabled {
  		h.mux.HandleFunc("POST /admin/tasks/{name}/run",
-@@ -441,6 +447,21 @@ func NewHandler(cfg Config) *Handler {
+@@ -441,6 +449,15 @@ func NewHandler(cfg Config) *Handler {
  	return h
  }
  
-+// panelRootRedirect 把根路径跳到面板目录（缺省 /panel/），保留查询串（?minis=1 之类）。
++// panelRootRedirect 把根路径跳到面板目录，保留查询串（?minis=1 之类）。
 +func panelRootRedirect(w http.ResponseWriter, r *http.Request) {
-+	panelRootRedirectTo(w, r, "/panel")
-+}
-+
-+// panelRootRedirectTo 同 panelRootRedirect，目标目录由调用方给（panel.path 可配置后，
-+// 路由闭包把归一化后的 base 传进来，根路径才不会把人送到 404）。
-+func panelRootRedirectTo(w http.ResponseWriter, r *http.Request, base string) {
-+	target := base + "/"
++	target := "/panel/"
 +	if r.URL.RawQuery != "" {
 +		target += "?" + r.URL.RawQuery
 +	}
