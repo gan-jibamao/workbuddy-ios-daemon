@@ -1,29 +1,39 @@
+diff --git a/internal/server/handler.go b/internal/server/handler.go
+index 0040e38..6299596 100644
 --- a/internal/server/handler.go
 +++ b/internal/server/handler.go
-@@ -312,6 +312,10 @@
- 	h.mux.HandleFunc("GET /healthz", h.healthz)
- 	if cfg.Panel != nil {
- 		h.mux.Handle("/panel/", cfg.Panel) // /panel → /panel/ 由 ServeMux 自动重定向
+@@ -430,6 +430,12 @@ func NewHandler(cfg Config) *Handler {
+ 		h.panelBase = base
+ 		// 自定义路径时面板看到的仍是 /panel/*（内部路由与白名单按它写死）。
+ 		h.mux.Handle(base+"/", panelAt(base, cfg.Panel))
 +		// 根路径直达面板：面板 HTML 里的资源是同目录相对路径（theme.js / app.js），
 +		// 直接把 HTML 挂在 "/" 会让它们解析成 /theme.js 而 404。所以这里 302 到
-+		// /panel/，地址栏输入 http://127.0.0.1:7863 就够了。
-+		h.mux.HandleFunc("GET /{$}", panelRootRedirect)
++		// 面板目录（panel.path，缺省 /panel/），地址栏输入 http://127.0.0.1:7863 就够了。
++		h.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
++			panelRootRedirectTo(w, r, base)
++		})
  	}
  	if cfg.AdminEnabled {
  		h.mux.HandleFunc("POST /admin/tasks/{name}/run",
-@@ -321,6 +325,15 @@
- 		h.mux.HandleFunc("GET /metrics", h.withAuth(h.promMetrics))
- 	}
+@@ -441,6 +447,21 @@ func NewHandler(cfg Config) *Handler {
  	return h
+ }
+ 
++// panelRootRedirect 把根路径跳到面板目录（缺省 /panel/），保留查询串（?minis=1 之类）。
++func panelRootRedirect(w http.ResponseWriter, r *http.Request) {
++	panelRootRedirectTo(w, r, "/panel")
 +}
 +
-+// panelRootRedirect 把根路径跳到面板目录，保留查询串（?minis=1 之类）。
-+func panelRootRedirect(w http.ResponseWriter, r *http.Request) {
-+	target := "/panel/"
++// panelRootRedirectTo 同 panelRootRedirect，目标目录由调用方给（panel.path 可配置后，
++// 路由闭包把归一化后的 base 传进来，根路径才不会把人送到 404）。
++func panelRootRedirectTo(w http.ResponseWriter, r *http.Request, base string) {
++	target := base + "/"
 +	if r.URL.RawQuery != "" {
 +		target += "?" + r.URL.RawQuery
 +	}
 +	http.Redirect(w, r, target, http.StatusFound)
- }
- 
- // isChatEntry 四条入站协议路径：/v1/responses 与 /v1/messages（含 /messages 别名）
++}
++
+ // isChatEntry 需要挂 requestTrace 的入站路径（/v1/responses 与 /v1/messages（含 /messages
+ // 别名）经 r.Clone 转进 chatCompletions 内核，与直连的 /v1/chat/completions 共用同一套
+ // 行日志/归档/来源采集/X-Request-Id——一视同仁，别再按单路径放行（Codex 走
