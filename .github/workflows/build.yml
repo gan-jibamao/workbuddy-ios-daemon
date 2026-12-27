@@ -33,7 +33,7 @@ env:
   #   · 桌面侧栏可收起为 64px 图标栏（手机上本来就隐藏侧栏，不影响）
   # 0003 的 import hunk 重挂：上游在 import 块里插入了 "slices"，原上下文失配。
   # 12 个补丁在 ef88b1c 上 12/12 干净落地。
-  UPSTREAM_REF: 364e6672a7dbbd887831d32012730be85922cedb
+  UPSTREAM_REF: 4ea2c1644a0938dd994af9d3f6b6001c4f4c001e
 
 jobs:
   build:
